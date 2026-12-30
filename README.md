@@ -80,7 +80,7 @@ ResearchOS uses one bounded LangGraph agent. You can inspect the approved plan, 
 2. **Retrieve** — A background worker fetches public sources in parallel or reads the selected files with page and section metadata. MiniLM produces 384-dimensional embeddings. Cosine similarity and BM25 shortlist up to 24 passages. A cross-encoder reranks those candidates. For document research with multiple relevant passages, Qwen compares up to three leading excerpts and can move one to the front while keeping the others available.
 3. **Decide** — File research stays offline. Public research stops searching when at least four distinct source titles qualify, or two in Quick search. With partial coverage, Qwen can finish or pick a shorter query from an allowed list. The choices use only keywords from the first approved query. An empty result or Quick search can trigger a deterministic retry. A search gets at most one follow-up round and skips duplicate queries. Source text cannot create a new network destination or supply new search terms.
 4. **Write** — Qwen generates findings with constrained citation numbers. A follow-up retrieves from the report material again. When a question asks for a new detail, it needs relevant evidence before the previous question can influence the ranking.
-5. **Check** — DeBERTa estimates whether a passage supports a claim. A second check compares numbers, signs and common units. It does not convert units or prove a calculation. “Matched” is a model estimate. If a generated sentence conflicts with a source or includes a number with weak support, the app substitutes a labeled excerpt. Other uncertain findings carry a review flag.
+5. **Check** — DeBERTa estimates whether the cited passage supports a claim. A separate check pairs each written number with its unit and compares exact decimal values. For example, `3.0 V` and `3 V` agree. If the source says `14 knots` and the model writes `14 mph`, ResearchOS shows the source excerpt instead. It does not convert units. “Matched” remains a model estimate.
 
 The local model can omit details, miss a contradiction or give a misleading answer. Open the numbered sources before relying on a claim. On a CPU a report can take a minute or more. The app continues processing while you use the library.
 
@@ -113,6 +113,7 @@ Windows source users can run `py -3.12 scripts\setup.py --dev --build` and then 
 | `backend/app.py`, `store.py` | FastAPI routes, account scoping and SQLite persistence |
 | `backend/worker.py`, `workflow.py` | Job lifecycle and bounded LangGraph research loop |
 | `backend/brain.py`, `sources.py` | Local inference, retrieval, extraction and public providers |
+| `backend/measurements.py` | Decimal comparison, unit names and rate parsing for citation checks |
 | `backend/export.py` | Five export formats |
 | `scripts/setup.py` | Isolated environment, model file checksums and static build |
 
@@ -134,9 +135,11 @@ npm run build
 .venv/bin/python -m scripts.check_ai
 ```
 
-The retrieval evaluation includes two sets of ten questions. Each set has ten intended passages and ten closely related distractors. The quick version measures ranking before Qwen compares the leading passages. The full version measures the order presented to the document writer. Rank 1 and top 3 count how often the intended passage is first or among the first three. MRR@5 averages reciprocal ranks with zero for a miss. The results describe this small set of notes. General answer accuracy needs separate evaluation.
+The [retrieval evaluation](scripts/evaluate.py) covers **32 questions**. Two sets of ten pair short notes with similar but irrelevant passages. The other [12 questions](scripts/fixtures/questions.json) target specific sections in [six sample reports](scripts/fixtures/reports). For example, the navigation log records a vessel speed of 14 knots and a crosswind of 14 mph in different sections.
 
-The AI acceptance check changes a fact between two uploads, repeats the same question, tests a missing detail, and verifies that file research made no public search calls. It runs the installed models and uses controlled search results for a separate planning and decision test. It creates a temporary database. Allow several minutes on a CPU.
+The quick version measures ranking before Qwen compares passages. The full version measures the order presented to the writer. Top 1 and top 3 count how often the intended section ranks first or among the first three. MRR@5 averages reciprocal ranks with zero for a miss. These scores measure retrieval. A separate test checks whether the app accepts altered measurements.
+
+The AI acceptance check changes a fact between two uploads, repeats the same question and tests a missing detail. It then uploads all six reports and checks whether the answer cites the correct navigation section. File research must make no public search calls. It runs the installed models and uses controlled search results for a separate planning and decision test. It creates a temporary database. Allow several minutes on a CPU.
 
 The browser test runs real local inference against a generated two-page PDF and a text file. It uses a disposable database and tests five viewport widths, reload, login, citations, follow-ups, bookmarks, all exports and link revocation.
 
