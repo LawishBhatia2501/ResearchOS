@@ -1,0 +1,61 @@
+name: ResearchOS checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      inference:
+        description: Run the additional local Qwen acceptance tests
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      LANGSMITH_TRACING: 'false'
+      LANGCHAIN_TRACING_V2: 'false'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version-file: .python-version
+          cache: pip
+          cache-dependency-path: |
+            requirements*.txt
+            scripts/setup.py
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: actions/cache@v5
+        with:
+          path: .models
+          key: researchos-models-${{ hashFiles('scripts/setup.py') }}
+      - name: Install dependencies, build the interface and verify model files
+        run: python scripts/setup.py --dev --build
+      - name: Check formatting and types
+        run: |
+          .venv/bin/python -m pip check
+          .venv/bin/ruff check backend scripts tests start.py
+          .venv/bin/ruff format --check backend scripts tests start.py
+          npx --no-install prettier --check app/*.ts app/*.tsx app/style.css
+          npm run typecheck
+      - name: Test API, retrieval, evidence checks and agent limits
+        run: .venv/bin/python -m pytest -q
+      - name: Test the complete local agent with Qwen
+        if: github.event_name == 'workflow_dispatch' && inputs.inference
+        run: .venv/bin/python -m scripts.check_ai
