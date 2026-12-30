@@ -1,0 +1,167 @@
+[
+  {
+    "question": "How do forests regulate the climate?",
+    "mode": "Deep research",
+    "art": 0,
+    "refs": [
+      {
+        "title": "Carbon sequestration",
+        "url": "https://en.wikipedia.org/wiki/Carbon_sequestration",
+        "text": "Carbon sequestration is a natural process of storing carbon in a carbon pool. It plays a crucial role in effectively managing the global carbon cycle and limiting climate change by reducing the amount of carbon dioxide in the atmosphere. There are two main types of carbon sequestration: biologic (also called biosequestration) and geologic. Biologic carbon sequestration is a naturally occurring process as part of the carbon cycle. Humans can enhance it through deliberate actions and use of technology. Carbon dioxide (CO2) is naturally captured from the atmosphere through biological, chemical, and physical processes.",
+        "kind": "Wikipedia",
+        "year": "",
+        "author": ""
+      },
+      {
+        "title": "Evapotranspiration",
+        "url": "https://en.wikipedia.org/wiki/Evapotranspiration",
+        "text": "Evapotranspiration (ET) refers to the combined processes that move water from the Earth's surface (open water and ice surfaces, bare soil and vegetation) into the atmosphere, including both evaporation and transpiration. Evapotranspiration is an important part of the local water cycle and climate, and measurement of it plays a key role in water resource management and agricultural irrigation.",
+        "kind": "Wikipedia",
+        "year": "",
+        "author": ""
+      },
+      {
+        "title": "Deforestation",
+        "url": "https://en.wikipedia.org/wiki/Deforestation",
+        "text": "These are areas of mature rainforest that are especially important for biodiversity and carbon storage. By far, the direct cause of most deforestation is agriculture. In 2025 nearly 90% of global deforestation was caused by agriculture, with cropland expansion and pasture creation the primary drivers, this is up from more than 80% in 2012. Forests are being converted to plantations for coffee, palm oil, rubber and various other popular products. Livestock grazing also drives deforestation. Further drivers are...",
+        "kind": "Wikipedia",
+        "year": "",
+        "author": ""
+      }
+    ],
+    "coverage": "Curated example. Excerpts from Wikipedia contributors, licensed under CC BY-SA 4.0. Follow a title for article history.",
+    "findings": [
+      {
+        "text": "Forests store carbon through biological sequestration. Keeping that carbon out of the atmosphere helps limit climate change.",
+        "refs": [
+          1
+        ],
+        "check": "Curated"
+      },
+      {
+        "text": "Plants also move water into the air through transpiration. Together with evaporation, this process connects vegetation to the water cycle.",
+        "refs": [
+          2
+        ],
+        "check": "Curated"
+      },
+      {
+        "text": "Clearing mature rainforest for agriculture puts land with high carbon storage and biodiversity at risk.",
+        "refs": [
+          3
+        ],
+        "check": "Curated"
+      }
+    ]
+  },
+  {
+    "question": "What makes a planet habitable?",
+    "mode": "Deep research",
+    "art": 1,
+    "refs": [
+      {
+        "title": "Habitable zone",
+        "url": "https://en.wikipedia.org/wiki/Habitable_zone",
+        "text": "In astronomy and astrobiology, the habitable zone (HZ), also known as the circumstellar habitable zone (CHZ), or as the Goldilocks zone, is the range of orbits around a star within which a planetary surface could potentially support liquid water. Liquid water is considered by many scientists as necessary for a planet to be habitable. The range depends upon the brightness of the star interacting with a planet's atmosphere. At the inner edge the star's light, trapped by greenhouse gases in a planet's atmosphere, boils off the planet's water. At the outer edge light from the star is insufficient even with help from atmospheric gas and the planet's water freezes.",
+        "kind": "Wikipedia",
+        "year": "",
+        "author": ""
+      },
+      {
+        "title": "Atmosphere of Mars",
+        "url": "https://en.wikipedia.org/wiki/Atmosphere_of_Mars",
+        "text": "The atmosphere of Mars is the layer of gasses surrounding the planet Mars. It is primarily composed of carbon dioxide (95%), molecular nitrogen (2.85%), and argon (2%). It also contains trace levels of water vapor, oxygen, carbon monoxide, hydrogen, and noble gases. The atmosphere of Mars is much colder and thinner than Earth's, with an average temperature of −59 °C (−74 °F), and a surface pressure of about 610 pascals (0.088 psi), which is about 0.6% of the Earth's value. The density at the surface of Mars varies between about 10 and 20 g/m3, which is only 1–2% of Earth's value.",
+        "kind": "Wikipedia",
+        "year": "",
+        "author": ""
+      },
+      {
+        "title": "Life on Mars",
+        "url": "https://en.wikipedia.org/wiki/Life_on_Mars",
+        "text": "The possibility of life on Mars is a subject of interest in astrobiology due to the planet's proximity and similarities to Earth. To date, no conclusive evidence of past or present life has been found on Mars. Cumulative evidence suggests that during the ancient Noachian time period, the surface environment of Mars had liquid water and may have been habitable for microorganisms, but habitable conditions do not necessarily indicate life. Scientific investigations for potential life on Mars began in the 19th century and continue today with telescopes and robotic probes searching for water, chemical biosignatures in the soil and rocks at the planet's surface, and biomarker gases in the atmosphere.",
+        "kind": "Wikipedia",
+        "year": "",
+        "author": ""
+      }
+    ],
+    "coverage": "Curated example. Excerpts from Wikipedia contributors, licensed under CC BY-SA 4.0. Follow a title for article history.",
+    "findings": [
+      {
+        "text": "A planet in the habitable zone orbits at a distance where liquid water could exist on its surface. That distinction is about possibility.",
+        "refs": [
+          1
+        ],
+        "check": "Curated"
+      },
+      {
+        "text": "Atmospheric conditions matter too. Mars has a much thinner and colder atmosphere than Earth, with a surface pressure around 0.6% of Earth’s.",
+        "refs": [
+          2
+        ],
+        "check": "Curated"
+      },
+      {
+        "text": "Similarity to Earth is a reason to investigate. So far, the search on Mars has yielded no conclusive evidence of past or present life.",
+        "refs": [
+          3
+        ],
+        "check": "Curated"
+      }
+    ]
+  },
+  {
+    "question": "How does sleep shape our memories?",
+    "mode": "Deep research",
+    "art": 2,
+    "refs": [
+      {
+        "title": "Memory consolidation",
+        "url": "https://en.wikipedia.org/wiki/Memory_consolidation",
+        "text": "Memory consolidation is a process in the brain that stabilizes newly learned information, allowing the memory to be stored long-term. A memory trace is the biological change in neural circuits that occurs during learning. Memory consolidation is essential for learning as it allows experiences to be transformed into stable long-term memories that can guide future behavior. Consolidation is divided into two main processes, synaptic consolidation and systems consolidation. Synaptic consolidation occurs rapidly on a small scale in the individual synapses within the first few hours of learning.",
+        "kind": "Wikipedia",
+        "year": "",
+        "author": ""
+      },
+      {
+        "title": "Sleep cycle",
+        "url": "https://en.wikipedia.org/wiki/Sleep_cycle",
+        "text": "The sleep cycle is an oscillation between the slow-wave and REM (paradoxical) phases of sleep. It is sometimes called the ultradian sleep cycle, sleep–dream cycle, or REM-NREM cycle, to distinguish it from the circadian alternation between sleep and wakefulness. In humans, this cycle takes 70 to 110 minutes. Within the sleep of adults and infants there are cyclic fluctuations between quiet and active sleep. These fluctuations may persist during wakefulness as rest-activity cycles but are less easily discerned.",
+        "kind": "Wikipedia",
+        "year": "",
+        "author": ""
+      },
+      {
+        "title": "Slow-wave sleep",
+        "url": "https://en.wikipedia.org/wiki/Slow-wave_sleep",
+        "text": "Slow-wave sleep (SWS), often referred to as deep sleep, is the third stage of non-rapid eye movement sleep (NREM), where electroencephalography activity is characterised by slow delta waves. Slow-wave sleep usually lasts between 70 and 90 minutes, taking place during the first hours of the night. Slow-wave sleep is characterised by moderate muscle tone, slow or absent eye movement, and lack of genital activity. Slow-wave sleep is considered important for memory consolidation, declarative memory, and the recovery of the brain from daily activities. Before 2007, the term slow-wave sleep referred to the third and fourth stages of NREM. Current terminology combined these into a single stage three.",
+        "kind": "Wikipedia",
+        "year": "",
+        "author": ""
+      }
+    ],
+    "coverage": "Curated example. Excerpts from Wikipedia contributors, licensed under CC BY-SA 4.0. Follow a title for article history.",
+    "findings": [
+      {
+        "text": "Consolidation helps stabilize new information so that it can be stored in long-term memory.",
+        "refs": [
+          1
+        ],
+        "check": "Curated"
+      },
+      {
+        "text": "Sleep cycles alternate between non-REM and REM phases. This cycle runs on a different timescale from the rhythm of waking and sleeping each day.",
+        "refs": [
+          2
+        ],
+        "check": "Curated"
+      },
+      {
+        "text": "Slow-wave sleep is a deep stage of non-REM sleep associated with memory consolidation. Researchers identify it by the slow delta waves seen on an EEG.",
+        "refs": [
+          3
+        ],
+        "check": "Curated"
+      }
+    ]
+  }
+]
