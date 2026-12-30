@@ -1,0 +1,14 @@
+[
+  ["harbour", "Coastal trial", "How fast did Meridian sail while towing the hydrophone outside the harbour?"],
+  ["harbour", "Shore team", "Which measurement determined whether the crew could extend the survey?"],
+  ["logger", "Bench test", "How much power did Alder consume with the radio asleep and regulator still on?"],
+  ["logger", "Sampling schedule", "How often was water level measured as opposed to how often samples were uploaded?"],
+  ["storage", "Cold chamber", "What was the open-circuit reading after the cell had cooled completely?"],
+  ["storage", "Load test", "What was the cold cell voltage immediately before the current was disconnected?"],
+  ["network", "Near receiver", "What payload throughput did the indoor video receiver achieve, excluding headers?"],
+  ["network", "Local recording", "At what rate were frames saved when the wireless link was interrupted?"],
+  ["filtration", "Loaded filter", "What was the outlet flow after sediment built up with the bypass still shut?"],
+  ["filtration", "Bypass", "What flow was measured when water did not pass through a cartridge?"],
+  ["retrieval", "Hybrid retrieval", "What fraction of queries found the right section first after adding embeddings?"],
+  ["retrieval", "Reader study", "What did reviewers judge when comparing the two article summaries?"]
+]

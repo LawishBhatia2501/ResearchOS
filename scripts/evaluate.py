@@ -1,7 +1,9 @@
-"""Small deterministic offline retrieval check, with original engineering notes."""
+"""Offline retrieval evaluation using original notes and multi-section reports."""
 
 import argparse
+import json
 import os
+from pathlib import Path
 
 os.environ.update(
     OMP_NUM_THREADS="2",
@@ -10,7 +12,7 @@ os.environ.update(
     TOKENIZERS_PARALLELISM="false",
 )
 
-from backend import brain  # noqa: E402
+from backend import brain, sources, workflow  # noqa: E402
 
 CASES = [
     (
@@ -126,28 +128,56 @@ ADDITIONAL = [
 ]
 
 
-def evaluate(cases, quick):
-    notes = [v for _, v, _ in cases] + [d for _, _, d in cases]
+def notes(cases):
+    texts = [v for _, v, _ in cases] + [d for _, _, d in cases]
+    passages = [dict(title=f"Note {i}", text=text, doc=str(i)) for i, text in enumerate(texts)]
+    questions = [(q, f"Note {i}") for i, (q, _, _) in enumerate(cases)]
+    return passages, questions
+
+
+def reports():
+    """Use the same Markdown extractor and section titles as a real upload."""
+    root = Path(__file__).with_name("fixtures")
     passages = [
-        dict(title=f"Note {i}", text=value, doc=str(i), vector=vector)
-        for i, (value, vector) in enumerate(zip(notes, brain.encode(notes), strict=True))
+        dict(p, doc=path.stem)
+        for path in sorted((root / "reports").glob("*.md"))
+        for p in sources.extract(path.name, path.read_bytes())
     ]
+    cases = json.loads((root / "questions.json").read_text(encoding="utf-8"))
+    questions = [(q, f"{doc}.md · {section}") for doc, section, q in cases]
+    return passages, questions
+
+
+def evaluate(dataset, quick):
+    passages, questions = dataset
+    vectors = brain.encode([p["text"] for p in passages])
+    for p, vector in zip(passages, vectors, strict=True):
+        p["vector"] = vector
     positions = []
-    kept = 0
-    for i, (q, _, _) in enumerate(cases):
-        candidates = brain.rank(q, passages, limit=5)
-        # Evaluate the actual upload path, including the document relevance threshold.
-        candidates = [p for p in candidates if p["score"] >= brain.FILE_THRESHOLD]
-        if not quick:
-            candidates = brain.prioritize(q, candidates, lambda: None)
-        position = next((n for n, c in enumerate(candidates, 1) if c["doc"] == str(i)), None)
+    for i, (question, target) in enumerate(questions, 1):
+        if quick:
+            pool = brain.rank(question, passages, limit=18)
+            candidates = [p for p in pool if p["score"] >= brain.FILE_THRESHOLD][:5]
+        else:
+            candidates = workflow.retrieval(
+                dict(
+                    question=question,
+                    channel="Files",
+                    mode="Documents",
+                    passages=passages,
+                    cancel=lambda: None,
+                    log=lambda *_: None,
+                )
+            )["ranked"]
+        position = next((n for n, c in enumerate(candidates, 1) if c["title"] == target), None)
         positions.append(position)
-        kept += position is not None
-        print(f"#{i + 1}  Rank {position or '>5'}  {q}")
-    print("Top 1", positions.count(1), "of", len(cases))
-    print("Top 3", sum(p is not None and p <= 3 for p in positions), "of", len(cases))
+        print(f"#{i}  Rank {position or '>5'}  {question}")
+    print("Top 1", positions.count(1), "of", len(questions))
+    print("Top 3", sum(p is not None and p <= 3 for p in positions), "of", len(questions))
     print("MRR@5", round(sum(1 / p for p in positions if p) / len(positions), 3))
-    print("Included in document context", kept, "of", len(cases))
+    print(
+        "Included in document context", sum(p is not None for p in positions), "of", len(questions)
+    )
 
 
 def main():
@@ -160,9 +190,13 @@ def main():
     quick = parser.parse_args().quick
     print("Before Qwen" if quick else "Full document retrieval")
     print("Engineering and research")
-    evaluate([(q, value, alt) for (q, value), alt in zip(CASES, DISTRACTORS, strict=True)], quick)
+    evaluate(
+        notes([(q, value, alt) for (q, value), alt in zip(CASES, DISTRACTORS, strict=True)]), quick
+    )
     print("Additional questions")
-    evaluate(ADDITIONAL, quick)
+    evaluate(notes(ADDITIONAL), quick)
+    print("Multi-section reports")
+    evaluate(reports(), quick)
 
 
 if __name__ == "__main__":

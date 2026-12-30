@@ -17,7 +17,7 @@ os.environ.update(
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from backend import store  # noqa: E402
+from backend import brain, store  # noqa: E402
 from backend.app import app  # noqa: E402
 from backend.workflow import alternatives  # noqa: E402
 
@@ -44,6 +44,17 @@ def check_documents(client, space):
             .json()
         )
 
+    def ask(docs, question):
+        key = (
+            client.post(
+                "/api/runs",
+                json={"space": space, "mode": "Deep research", "docs": docs, "question": question},
+            )
+            .raise_for_status()
+            .json()
+        )
+        return "/api/runs/" + key
+
     question = "How often does the Zephyr rover transmit its position?"
     distractor = upload(
         "Botany.txt", "Chlorophyll absorbs light for photosynthesis in the leaves of a plant."
@@ -53,20 +64,7 @@ def check_documents(client, space):
             "Zephyr.txt",
             f"The Zephyr rover transmits its position every {seconds} seconds. Its battery is rated at 12 volts.",
         )
-        path = (
-            "/api/runs/"
-            + client.post(
-                "/api/runs",
-                json={
-                    "space": space,
-                    "mode": "Deep research",
-                    "docs": [distractor, manual],
-                    "question": question,
-                },
-            )
-            .raise_for_status()
-            .json()
-        )
+        path = ask([distractor, manual], question)
         report = result(client, path, "done")
         print("Changed evidence", seconds, "seconds", report["findings"], flush=True)
         assert report["channel"] == "Files"
@@ -83,6 +81,29 @@ def check_documents(client, space):
     print("Follow-ups", turns, flush=True)
     assert not turns[0]["lines"], "No price was given"
     assert any("12" in line["text"] and line["refs"] for line in turns[1]["lines"])
+
+    # The navigation and wind observations both use 14. Only the offshore
+    # section contains evidence of vessel speed, measured in knots.
+    root = Path(__file__).with_name("fixtures") / "reports"
+    docs = {
+        p.name: upload(p.name, p.read_text(encoding="utf-8")) for p in sorted(root.glob("*.md"))
+    }
+    path = ask(
+        list(docs.values()),
+        "How fast did Meridian sail while towing the hydrophone outside the harbour?",
+    )
+    report = result(client, path, "done")
+    print("Six-document speed question", report["findings"], flush=True)
+    assert report["channel"] == "Files"
+    assert any(
+        brain.quantities("14 knots") <= brain.quantities(finding["text"])
+        and any(
+            report["refs"][n - 1]["doc"] == docs["harbour.md"]
+            and report["refs"][n - 1]["title"] == "harbour.md · Coastal trial"
+            for n in finding["refs"]
+        )
+        for finding in report["findings"]
+    ), "Expected the vessel speed and its specific source section"
 
 
 def check_decision(client, space):
@@ -162,7 +183,7 @@ def main():
             check_decision(client, home["spaces"][0]["id"])
             public.assert_not_called()
         print(
-            "PASS · changed evidence, unknown answers, file isolation, plan approval and bounded action"
+            "PASS · changed evidence, unknown answers, cross-document citations, file isolation, plan approval and bounded action"
         )
 
 
