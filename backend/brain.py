@@ -12,7 +12,7 @@ import numpy as np
 import onnxruntime as ort
 from tokenizers import Tokenizer
 
-from .measurements import normalize_numbers, quantities
+from .measurements import normalize_measurements, quantities
 
 ROOT = Path(__file__).resolve().parents[1]
 MODELS = Path(os.getenv("ROS_MODELS", ROOT / ".models"))
@@ -370,8 +370,10 @@ def verify(lines, refs):
     if not lines:
         return []
     inputs = [(" ".join(refs[n - 1]["text"] for n in ids), s) for s, ids in lines]
-    # Only normalize the model input. Keep citations and excerpts verbatim.
-    logits = pairs("nli", [(normalize_numbers(p), normalize_numbers(c)) for p, c in inputs])
+    # Normalize measurement spellings only for the model. Preserve the original excerpts.
+    logits = pairs(
+        "nli", [(normalize_measurements(p), normalize_measurements(c)) for p, c in inputs]
+    )
     checked = []
     for i, (s, ids) in enumerate(lines):
         # Parse each source separately so a number at the end of one excerpt

@@ -5,6 +5,7 @@ from unittest.mock import patch
 import pytest
 
 from backend import brain
+from backend.measurements import normalize_measurements
 
 
 @pytest.mark.parametrize(
@@ -37,10 +38,13 @@ from backend import brain
 )
 def test_changed_measurements_fall_back_to_original_text(source, claim):
     refs = [{"text": f"The observed value was {source}."}]
+    claims = [(f"The observed value was {claim}.", [1])]
+    actual = brain.verify(claims, refs)
     with patch("backend.brain.pairs", return_value=[[-1, 10, -1]]):
-        lines = brain.verify([(f"The observed value was {claim}.", [1])], refs)
-    assert lines[0]["check"] != "Matched"
-    assert brain.ground(lines, refs) == [dict(text=refs[0]["text"], refs=[1], check="Excerpt")]
+        overconfident = brain.verify(claims, refs)
+    for lines in (actual, overconfident):
+        assert lines[0]["check"] != "Matched"
+        assert brain.ground(lines, refs) == [dict(text=refs[0]["text"], refs=[1], check="Excerpt")]
 
 
 @pytest.mark.parametrize(
@@ -61,6 +65,10 @@ def test_changed_measurements_fall_back_to_original_text(source, claim):
 )
 def test_same_value_and_unit(source, claim):
     assert brain.quantities(source) == brain.quantities(claim) != set()
+    assert normalize_measurements(source) == normalize_measurements(claim)
+    refs = [{"text": f"The observed value was {source}."}]
+    checked = brain.verify([(f"The observed value was {claim}.", [1])], refs)
+    assert checked[0]["check"] == "Matched"
 
 
 def test_common_unit_aliases_and_scientific_notation():
@@ -92,6 +100,14 @@ def test_real_verifier_rejects_speed_swap_and_accepts_decimal_formatting():
     ]
 
 
+def test_real_verifier_accepts_equivalent_labels_without_changing_the_claim():
+    refs = [{"text": "The ship travels at 14 knots."}, {"text": "The current is −0.005 A."}]
+    lines = [("The ship travels at 14 kn.", [1]), ("The current is -5e-3 amperes.", [2])]
+    checked = brain.verify(lines, refs)
+    assert [f["check"] for f in checked] == ["Matched", "Matched"]
+    assert [f["text"] for f in checked] == [text for text, _ in lines]
+
+
 def test_unit_and_value_must_belong_to_the_same_cited_quantity():
     refs = [{"text": "The meter reads 5 V at 2 A."}, {"text": "A second meter reads 5 A."}]
     with patch("backend.brain.pairs", return_value=[[-1, 10, -1]]):
@@ -110,10 +126,8 @@ def test_negative_number_at_start_of_a_generated_finding_is_preserved():
 
 
 def test_numeric_formatting_is_bounded_and_does_not_change_display_text():
-    from backend.measurements import normalize_numbers
-
-    assert normalize_numbers("−1.20e-3 A, +40.00 V") == "-0.0012 A, 40 V"
-    assert normalize_numbers("1e1000000 V") == "1e1000000 V"
+    assert normalize_measurements("−1.20e-3 A, +40.00 V") == "-0.0012 A, 40 V"
+    assert normalize_measurements("1e1000000 V") == "1e1000000 V"
     refs = [{"text": "The voltage is +3.00 V."}]
     with patch("backend.brain.pairs", return_value=[[-1, 10, -1]]) as model:
         line = brain.verify([("The voltage is 3.0 V.", [1])], refs)[0]

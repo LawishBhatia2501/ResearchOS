@@ -69,11 +69,12 @@ _UNIT_ALIASES.update(
     }
 )
 _SYMBOL = re.compile(r"[pnuµμmckMGT]?(?:Wh?|Hz|V|A|Ω|J|F|s|g|m|B|bit|H|Pa|L)")
-_NUMBER = re.compile(
-    r"(?<![\w.])[+−-]?(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)(?:[eE][+−-]?\d+)?"
-)
+_NUMBER = r"(?<![\w.])[+−-]?(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)(?:[eE][+−-]?\d+)?"
 _ATOM = r"(?:%|°\s*[CF]|[^\W\d_]+)(?:[²³]|\^[+−-]?\d+)?"
-_UNIT = re.compile(rf"\s*[-‑]?({_ATOM})(?:(?:\s*/\s*|\s+per\s+)({_ATOM}))?")
+_MEASUREMENT = re.compile(
+    rf"(?P<number>{_NUMBER})"
+    rf"(?:\s*[-‑]?(?P<unit>{_ATOM})(?:(?:\s*/\s*|\s+per\s+)(?P<per>{_ATOM}))?)?"
+)
 # Avoid binding connective words to a bare count, year or end of a range.
 _CONNECTORS = frozenset(
     "and or to in of on at by for from with is are was were as than but the while".split()
@@ -100,30 +101,34 @@ def _value(raw: str) -> Decimal | str:
         return raw
 
 
+def _label(match: re.Match) -> str:
+    token = match["unit"]
+    if not token or token.lower() in _CONNECTORS:
+        return ""
+    unit = _unit(token)
+    return unit + "/" + _unit(match["per"]) if match["per"] else unit
+
+
 def quantities(text: str) -> set[tuple[Decimal | str, str]]:
     """Bind each number to its own unit, including simple rates like L/min."""
-    result = set()
-    for match in _NUMBER.finditer(text):
-        unit = ""
-        suffix = _UNIT.match(text, match.end())
-        if suffix and suffix[1].lower() not in _CONNECTORS:
-            unit = _unit(suffix[1])
-            if suffix[2]:
-                unit += "/" + _unit(suffix[2])
-        result.add((_value(match[0]), unit))
-    return result
+    return {(_value(m["number"]), _label(m)) for m in _MEASUREMENT.finditer(text)}
 
 
-def normalize_numbers(text: str) -> str:
-    """Give the entailment model consistent decimal spelling without rounding."""
+def normalize_measurements(text: str) -> str:
+    """Use the same spelling for equivalent measurements in both NLI inputs."""
 
     def render(match: re.Match) -> str:
-        raw = match[0]
+        raw = match["number"]
         # Bound the expanded form even for extreme exponents in uploaded text.
         value = _value(raw)
         if isinstance(value, str) or abs(value.as_tuple().exponent) > 40:
-            return raw
+            return match[0]
         fixed = format(value, "f")
-        return fixed.rstrip("0").rstrip(".") if "." in fixed else fixed
+        if "." in fixed:
+            fixed = fixed.rstrip("0").rstrip(".")
+        unit = _label(match)
+        if not unit:
+            return fixed + match[0][len(raw) :]
+        return f"{fixed} {unit}"
 
-    return _NUMBER.sub(render, text)
+    return _MEASUREMENT.sub(render, text)

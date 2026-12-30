@@ -35,15 +35,16 @@ On the new reports, Qwen moved the correct local recording passage from first to
 
 ## What happens when a measurement changes?
 
-The original verifier gave **Matched** to “The ship travels at 14 mph” when the only citation said “The ship travels at 14 knots.” Both suffixes had been discarded. The [measurement check](../backend/measurements.py) now retains unfamiliar units, distinguishes common symbols by case and compares decimal values without floating-point rounding. Only the model input receives normalized number formatting. Cited text stays intact.
+The original verifier gave **Matched** to “The ship travels at 14 mph” when the only citation said “The ship travels at 14 knots.” Both suffixes had been discarded. The [measurement check](../backend/measurements.py) now retains unfamiliar units, distinguishes common symbols by case and compares decimal values without floating-point rounding. Only the model input receives normalized number formatting and unit spellings. Cited text stays intact.
 
 | Source | Candidate finding | Observed result |
 | --- | --- | --- |
 | 14 knots | 14 mph | The source excerpt replaces the claim. |
 | 14 knots | 14 knots | Matched |
+| 14 knots | 14 kn | Matched |
 | 3.0 V | 3 V | Matched |
 
-The [six-report test](../tests/test_reports.py) changes one measurement per document and checks each claim against its own cited section. All six altered claims fell back to the corresponding excerpt. The [measurement tests](../tests/test_measurements.py) also exercise an overconfident model, unknown labels, sign changes, rates, scientific notation and tiny differences in decimal values.
+The [six-report test](../tests/test_reports.py) changes one measurement per document and checks each claim against its own cited section. All six altered claims fell back to the corresponding excerpt. The [measurement tests](../tests/test_measurements.py) include 23 changes that require review and 11 equivalent spellings. The verifier replaced all 23 changed claims with excerpts and accepted all 11 equivalent forms in this controlled set. Each changed case also runs with simulated high model confidence to check that the numerical comparison still takes precedence.
 
 The comparison does not convert units or evaluate formulas. It can miss a mix-up between two entities if both measurements appear in the cited passage. Check the original text before using a result.
 
@@ -58,7 +59,7 @@ Open **Research plan and activity** on a completed report to inspect the steps t
 
 ## Other results
 
-- 83 automated checks passed. The frontend build, TypeScript and Ruff checks passed.
+- 84 automated checks passed. The frontend build, TypeScript and Ruff checks passed.
 - The browser run covered five viewport widths, account creation and login, a two-page PDF and a text file, refresh during research, citations, follow-up chat, bookmarks, all five exports and revocation of a local report link.
 - A separate test forced a change in source order and checked reference numbers in the report, Markdown export and follow-up.
 - The installer verified all seven model and tokenizer files against their recorded SHA-256 digests. No additional model download is required for the prioritization step on an existing installation.
