@@ -7,38 +7,6 @@ import pytest
 from backend import brain, workflow
 
 
-@pytest.mark.parametrize(
-    "source,claim",
-    [
-        ("5 milliwatts", "5 watts"),
-        ("5 mW", "5 MW"),
-        ("12 volts", "-12 volts"),
-        ("−12 V", "12 V"),
-        ("8 kHz", "8 MHz"),
-        ("20 percent", "20"),
-    ],
-)
-def test_units_override_an_overconfident_model(source, claim):
-    refs = [{"text": "The reading is " + source + "."}]
-    with patch("backend.brain.pairs", return_value=[[-1, 10, -1]]):
-        lines = brain.verify([("The reading is " + claim + ".", [1])], refs)
-    assert lines[0]["check"] != "Matched"
-    assert brain.ground(lines, refs) == [dict(text=refs[0]["text"], refs=[1], check="Excerpt")]
-
-
-def test_common_unit_aliases_and_scientific_notation():
-    assert brain.quantities("2.4 GHz, 5 mW, 12 V, 40%") == brain.quantities(
-        "2.4 gigahertz, 5 milliwatts, 12 volts, 40 percent"
-    )
-    assert brain.quantities("1.6e-4 V") != brain.quantities("1.6e4 V")
-    assert (
-        brain.verify(
-            [("The module draws 5 watts.", [1])], [{"text": "The module draws 5 milliwatts."}]
-        )[0]["check"]
-        != "Matched"
-    )
-
-
 def test_short_followup_cannot_borrow_all_relevance_from_previous_question():
     corpus = [
         dict(

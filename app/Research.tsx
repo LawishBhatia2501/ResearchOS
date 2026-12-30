@@ -443,8 +443,9 @@ export function Report({
               <h2>Evidence checks</h2>
               <p>
                 A match means the model found support in the cited passage.
-                ResearchOS also checks numbers, signs and common units. Open the
-                original source to verify the claim in context.
+                ResearchOS compares numbers and units without converting them.
+                If a measurement is uncertain, you’ll see a direct excerpt. Open
+                the source to check the context.
               </p>
               {r.findings.map((f, i) => (
                 <div key={i} className="audit">

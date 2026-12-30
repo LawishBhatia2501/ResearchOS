@@ -12,6 +12,8 @@ import numpy as np
 import onnxruntime as ort
 from tokenizers import Tokenizer
 
+from .measurements import normalize_numbers, quantities
+
 ROOT = Path(__file__).resolve().parents[1]
 MODELS = Path(os.getenv("ROS_MODELS", ROOT / ".models"))
 FILE_THRESHOLD = 0.14
@@ -359,66 +361,6 @@ def follow_up(question, previous, corpus):
     return relevant[:5], context
 
 
-# Normalise common engineering units conservatively. SI symbols are case
-# sensitive (mW and MW). A conversion needs review even when mathematically valid.
-_UNIT_NAMES = {
-    "watt": "W",
-    "hertz": "Hz",
-    "volt": "V",
-    "ampere": "A",
-    "amp": "A",
-    "ohm": "Ω",
-    "joule": "J",
-    "farad": "F",
-    "second": "s",
-    "gram": "g",
-    "metre": "m",
-    "meter": "m",
-    "byte": "B",
-    "bit": "bit",
-    "percent": "%",
-}
-_PREFIXES = {
-    "": "",
-    "pico": "p",
-    "nano": "n",
-    "micro": "µ",
-    "milli": "m",
-    "centi": "c",
-    "kilo": "k",
-    "mega": "M",
-    "giga": "G",
-    "tera": "T",
-}
-_UNIT_ALIASES = {
-    prefix + name + suffix: scale + symbol
-    for prefix, scale in _PREFIXES.items()
-    for name, symbol in _UNIT_NAMES.items()
-    for suffix in ("", "s")
-}
-_UNIT_SYMBOL = re.compile(
-    r"(?:[pnuµμmckMGT]?(?:W(?:h)?|Hz|V|A|Ω|J|F|s|g|m|B|bit|H|Pa)|dB[mV]?|%|°[CF]|K|rpm|bps|k?m/h|m/s)"
-)
-_QUANTITY = re.compile(
-    r"(?<![\w.])([+−-]?(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?)"
-    r"\s*(%|°[CF]|k?m/h\b|m/s\b|[^\W\d_]+)?"
-)
-
-
-def quantities(text):
-    result = set()
-    for match in _QUANTITY.finditer(text):
-        raw, suffix = match.groups()
-        number = raw.replace("−", "-").replace(",", "").lstrip("+")
-        suffix = suffix or ""
-        if _UNIT_SYMBOL.fullmatch(suffix):
-            unit = suffix.replace("μ", "µ")
-        else:
-            unit = _UNIT_ALIASES.get(suffix.casefold(), "")
-        result.add((number, unit))
-    return result
-
-
 def verify(lines, refs):
     """Use DeBERTa NLI and numeric checks as evidence hints, never truth labels."""
     if not lines:
@@ -428,10 +370,14 @@ def verify(lines, refs):
     if not lines:
         return []
     inputs = [(" ".join(refs[n - 1]["text"] for n in ids), s) for s, ids in lines]
-    logits = pairs("nli", inputs)
+    # Only normalize the model input. Keep citations and excerpts verbatim.
+    logits = pairs("nli", [(normalize_numbers(p), normalize_numbers(c)) for p, c in inputs])
     checked = []
     for i, (s, ids) in enumerate(lines):
-        numeric = quantities(s).issubset(quantities(inputs[i][0]))
+        # Parse each source separately so a number at the end of one excerpt
+        # cannot pick up the first word of another as its unit.
+        evidence = set().union(*(quantities(refs[n - 1]["text"]) for n in ids))
+        numeric = quantities(s).issubset(evidence)
         probs = np.exp(np.array(logits[i]) - max(logits[i]))
         conflict, support, _ = probs / probs.sum()
         status = (
@@ -526,7 +472,9 @@ Question: {topic}"""
     pairs = []
     for line in raw.splitlines():
         ids = [int(n) for n in re.findall(r"\[(\d{1,3})\]", line)]
-        text = re.sub(r"\[\d{1,3}\]", "", line).strip("- *:").strip()
+        # Preserve the sign when the model starts a finding with a negative value.
+        text = re.sub(r"\[\d{1,3}\]", "", line).strip(" *:")
+        text = text.removeprefix("- ").strip()
         if text and text[-1] not in '.!?"’”' and len(raw) > 50:
             text = text[: max(text.rfind(". "), text.rfind("? "), text.rfind("! ")) + 1]
         if (
