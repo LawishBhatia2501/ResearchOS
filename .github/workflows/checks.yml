@@ -26,10 +26,16 @@ jobs:
       NEXT_TELEMETRY_DISABLED: '1'
       LANGSMITH_TRACING: 'false'
       LANGCHAIN_TRACING_V2: 'false'
+      # Hosted runners can alternate between Intel and AMD. Avoid caching
+      # instructions specific to the CPU that happened to compile llama.cpp.
+      CMAKE_ARGS: '-DGGML_NATIVE=OFF -DGGML_AVX512=OFF -DLLAMA_CURL=OFF -DLLAMA_BUILD_TOOLS=OFF'
+      PYTHONFAULTHANDLER: '1'
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - name: Separate portable CPU wheels from earlier native builds
+        run: echo "PIP_CACHE_DIR=$RUNNER_TEMP/pip-portable" >> "$GITHUB_ENV"
       - uses: actions/setup-python@v6
         with:
           python-version-file: .python-version
@@ -37,6 +43,7 @@ jobs:
           cache-dependency-path: |
             requirements*.txt
             scripts/setup.py
+            .github/workflows/checks.yml
       - uses: actions/setup-node@v6
         with:
           node-version-file: .nvmrc
@@ -57,5 +64,5 @@ jobs:
       - name: Test API, retrieval, evidence checks and agent limits
         run: .venv/bin/python -m pytest -q
       - name: Test the complete local agent with Qwen
-        if: github.event_name == 'workflow_dispatch' && inputs.inference
+        if: github.event_name == 'push' || inputs.inference
         run: .venv/bin/python -m scripts.check_ai

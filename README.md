@@ -123,6 +123,8 @@ Override the database path with `ROS_DB` or the model directory with `ROS_MODELS
 
 [Read the local verification report](docs/verification.md) for the controlled source-change test, ranking results, agent decisions and known limitations.
 
+Every push to `main` runs the full Qwen acceptance check in GitHub Actions. Pull requests run the build, type checks and automated tests. For a manual run, select **Run the additional local Qwen acceptance tests** to include generation.
+
 After development setup, run the offline checks from the project directory.
 
 ```sh
