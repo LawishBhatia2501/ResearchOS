@@ -1,11 +1,12 @@
 import json
 import logging
 import threading
+import time
 
 import numpy as np
 
 from .brain import strip_vector
-from .store import claim, db, dump
+from .store import HOSTED, claim, db, dump
 from .workflow import Insufficient, agent
 
 signal = threading.Event()
@@ -39,7 +40,14 @@ def process(row):
     payload = json.loads(row["payload"])
     key = row["id"]
 
+    last_check = 0.0
+
     def cancel():
+        # Streaming calls this per token. Avoid a DB round trip for every token.
+        nonlocal last_check
+        if HOSTED and time.monotonic() - last_check < 1.0:
+            return
+        last_check = time.monotonic()
         with db() as c:
             if not c.execute(
                 "SELECT 1 FROM runs WHERE id=? AND status='running'", (key,)
@@ -81,7 +89,7 @@ def process(row):
         message = (
             str(exc)
             if isinstance(exc, Insufficient)
-            else "Research stopped unexpectedly. Check local models or retry."
+            else "Research stopped unexpectedly. Please retry."
         )
         try:
             save(message, 0, "error")

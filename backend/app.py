@@ -2,9 +2,8 @@ import hashlib
 import json
 import re
 import secrets
-import sqlite3
 import threading
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, nullcontext
 from typing import Literal
 
 from argon2 import PasswordHasher
@@ -25,11 +24,14 @@ from pydantic import BaseModel, Field
 from . import brain, worker
 from .export import render
 from .sources import extract
-from .store import cleanup, db, dump, initialize, new_user, now, run_info, uid
+from .store import HOSTED, Duplicate, cleanup, db, dump, initialize, new_user, now, run_info, uid
 
 
 @asynccontextmanager
 async def lifespan(app):
+    if HOSTED:
+        yield
+        return
     initialize()
     stop = threading.Event()
     thread = threading.Thread(target=worker.loop, args=(stop,), daemon=True)
@@ -79,6 +81,12 @@ def cookie(req):
 def session(c, owner, req, res, guest):
     token = secrets.token_urlsafe(32)
     age = 86400 if guest else 30 * 86400
+    if HOSTED:
+        # A login that switches accounts invalidates the previous guest workspace.
+        c.execute(
+            "DELETE FROM users WHERE id=(SELECT owner FROM sessions WHERE token=?) AND id<>? AND name IS NULL",
+            (cookie(req), owner),
+        )
     c.execute("DELETE FROM sessions WHERE token=?", (cookie(req),))
     c.execute("INSERT INTO sessions VALUES(?,?,?)", (digest(token), owner, now() + age))
     res.set_cookie(
@@ -87,8 +95,23 @@ def session(c, owner, req, res, guest):
         httponly=True,
         samesite="lax",
         max_age=None if guest else age,
-        secure=req.url.scheme == "https",
+        secure=HOSTED or req.url.scheme == "https",
     )
+
+
+def limit(req: Request, category: str, maximum: int, seconds: int = 60, connection=None):
+    if not HOSTED:
+        return
+    # Vercel supplies this header. Only a short-lived hash is stored.
+    client = req.headers.get("x-vercel-forwarded-for") or (req.client.host if req.client else "")
+    bucket = digest(f"{category}:{now() // seconds}:{client}")
+    with nullcontext(connection) if connection else db(True) as c:
+        hits = c.execute(
+            """INSERT INTO rate_limits VALUES(?,1,?)
+            ON CONFLICT(bucket) DO UPDATE SET hits=rate_limits.hits+1 RETURNING hits""",
+            (bucket, now() + seconds),
+        ).fetchone()[0]
+    require(hits <= maximum, "Too many requests. Please wait a minute and try again.", 429)
 
 
 def identify(req: Request):
@@ -100,8 +123,11 @@ def identify(req: Request):
         return row[0]
 
 
-def own(c, owner, key):
-    row = c.execute("SELECT * FROM runs WHERE id=? AND owner=?", (key, owner)).fetchone()
+def own(c, owner, key, lock=False):
+    sql = "SELECT * FROM runs WHERE id=? AND owner=?"
+    if HOSTED and lock:
+        sql += " FOR UPDATE"
+    row = c.execute(sql, (key, owner)).fetchone()
     require(row)
     return row
 
@@ -113,11 +139,22 @@ def space_ok(c, owner, key):
 @app.get("/api/home")
 def home(request: Request, response: Response):
     with db(True) as c:
-        cleanup(c)
-        row = c.execute("SELECT owner FROM sessions WHERE token=?", (cookie(request),)).fetchone()
+        row = c.execute(
+            "SELECT owner FROM sessions WHERE token=? AND expires>?", (cookie(request), now())
+        ).fetchone()
+        if not row or not HOSTED:
+            cleanup(c)
+        if not row:
+            limit(request, "guest", 30, connection=c)
         owner = row[0] if row else new_user(c)
         if not row:
             session(c, owner, request, response, True)
+        if HOSTED:
+            c.execute(
+                "UPDATE runs SET status='error',step='The server timed out. Please retry.' WHERE owner=? AND status='running' AND started<?",
+                (owner, now() - 310),
+            )
+        count_parts = "json_array_length(parts::json)" if HOSTED else "json_array_length(parts)"
         name = c.execute("SELECT name FROM users WHERE id=?", (owner,)).fetchone()[0]
         runs = c.execute(
             "SELECT id,question,mode,channel,space,created,star,example,status,progress,step,payload FROM runs WHERE owner=? ORDER BY example,created DESC,rowid DESC",
@@ -135,10 +172,11 @@ def home(request: Request, response: Response):
             docs=[
                 dict(r)
                 for r in c.execute(
-                    "SELECT id,space,name,created,json_array_length(parts) as count FROM docs WHERE owner=? ORDER BY created DESC",
+                    f"SELECT id,space,name,created,{count_parts} as count FROM docs WHERE owner=? ORDER BY created DESC",
                     (owner,),
                 )
             ],
+            hosted=HOSTED,
             ready=all(
                 (brain.MODELS / x).is_file()
                 for x in (
@@ -162,6 +200,8 @@ class Account(BaseModel):
 
 @app.post("/api/account")
 def account(body: Account, request: Request, response: Response, owner=Depends(identify)):
+    if body.action != "logout":
+        limit(request, "account", 10)
     with db() as c:
         name = c.execute("SELECT name FROM users WHERE id=?", (owner,)).fetchone()[0]
         if body.action == "logout":
@@ -180,10 +220,12 @@ def account(body: Account, request: Request, response: Response, owner=Depends(i
                     "UPDATE users SET name=?,password=? WHERE id=? AND name IS NULL",
                     (body.name, hasher.hash(body.password), owner),
                 )
-            except sqlite3.IntegrityError:
+            except Duplicate:
                 raise HTTPException(409, "That username is taken.") from None
         else:
-            row = c.execute("SELECT * FROM users WHERE name=?", (body.name,)).fetchone()
+            row = c.execute(
+                "SELECT * FROM users WHERE lower(name)=lower(?)", (body.name,)
+            ).fetchone()
             try:
                 hasher.verify(row["password"] if row else hasher.hash("missing"), body.password)
             except VerificationError:
@@ -205,13 +247,13 @@ def add_space(body: Title, owner=Depends(identify)):
     with db(True) as c:
         require(
             not c.execute(
-                "SELECT 1 FROM spaces WHERE owner=? AND name=? COLLATE NOCASE", (owner, name)
+                "SELECT 1 FROM spaces WHERE owner=? AND lower(name)=lower(?)", (owner, name)
             ).fetchone(),
             "Workspace already exists.",
             409,
         )
         key = uid()
-        c.execute("INSERT INTO spaces VALUES(?,?,?)", (key, owner, name))
+        c.execute("INSERT INTO spaces(id,owner,name) VALUES(?,?,?)", (key, owner, name))
         return key
 
 
@@ -232,12 +274,16 @@ def remove_space(key: str, owner=Depends(identify)):
 
 
 @app.post("/api/files")
-def upload(space: str = Form(), file: UploadFile = File(), owner=Depends(identify)):
+def upload(
+    request: Request, space: str = Form(), file: UploadFile = File(), owner=Depends(identify)
+):
     with db() as c:
         space_ok(c, owner, space)
     name = (file.filename or "notes.txt").split("/")[-1][:160]
-    raw = file.file.read(12_000_001)
-    require(len(raw) <= 12_000_000, "Maximum file size is 12 MB.", 413)
+    limit(request, "upload", 12)
+    size = 4 if HOSTED else 12
+    raw = file.file.read(size * 1_000_000 + 1)
+    require(len(raw) <= size * 1_000_000, f"Maximum file size is {size} MB.", 413)
     try:
         parts = extract(name, raw)
     except (ValueError, UnicodeError) as exc:
@@ -273,7 +319,8 @@ class Research(BaseModel):
 
 
 @app.post("/api/runs")
-def begin(body: Research, owner=Depends(identify)):
+def begin(body: Research, request: Request, owner=Depends(identify)):
+    limit(request, "inference", 8)
     key = uid()
     require(len(body.question.strip()) >= 2, "Enter a research question.", 400)
     if body.mode == "Academic":
@@ -314,8 +361,24 @@ def begin(body: Research, owner=Depends(identify)):
                 dump({"docs": body.docs}),
             ),
         )
-    worker.signal.set()
+    if not HOSTED:
+        worker.signal.set()
     return key
+
+
+@app.post("/api/runs/{key}/process")
+def process_run(key: str, owner=Depends(identify)):
+    """Keep the function alive until a checkpoint. Only one request can claim a run."""
+    require(HOSTED)
+    with db(True) as c:
+        row = c.execute(
+            """UPDATE runs SET status='running', started=?
+               WHERE id=? AND owner=? AND status='queued' RETURNING *""",
+            (now(), key, owner),
+        ).fetchone()
+    if row:
+        worker.process(dict(row))
+    return bool(row)
 
 
 @app.get("/api/runs/{key}")
@@ -334,7 +397,7 @@ class Action(BaseModel):
 @app.post("/api/runs/{key}")
 def act(key: str, body: Action, owner=Depends(identify)):
     with db(True) as c:
-        r = own(c, owner, key)
+        r = own(c, owner, key, lock=True)
         data = json.loads(r["payload"])
         match body.action:
             case "approve":
@@ -350,7 +413,8 @@ def act(key: str, body: Action, owner=Depends(identify)):
                     "UPDATE runs SET payload=?,status='queued',step='Plan approved' WHERE id=?",
                     (dump(data), key),
                 )
-                worker.signal.set()
+                if not HOSTED:
+                    worker.signal.set()
             case "star":
                 c.execute("UPDATE runs SET star=1-star WHERE id=?", (key,))
             case "stop":
@@ -414,7 +478,8 @@ class Ask(BaseModel):
 
 
 @app.post("/api/runs/{key}/ask")
-def ask(key: str, body: Ask, owner=Depends(identify)):
+def ask(key: str, body: Ask, request: Request, owner=Depends(identify)):
+    limit(request, "inference", 8)
     with db() as c:
         row = own(c, owner, key)
         require(row["status"] == "done", "Research is not complete.", 409)
@@ -434,7 +499,7 @@ def ask(key: str, body: Ask, owner=Depends(identify)):
     ranked, context = brain.follow_up(q, previous, corpus)
     lines = brain.write(q, ranked, lambda: None, True, context) if ranked else []
     with db(True) as c:
-        data = json.loads(own(c, owner, key)["payload"])
+        data = json.loads(own(c, owner, key, lock=True)["payload"])
         # Keep private follow-up passages out of report links and every export.
         chat_refs = data.setdefault("chat_refs", [])
         refs = data["refs"] + chat_refs
@@ -477,4 +542,7 @@ def export(key: str, fmt: Literal["md", "pdf", "docx", "csv", "bib"], owner=Depe
         )
 
 
-app.mount("/", StaticFiles(directory=brain.ROOT / "out", html=True, check_dir=False), name="client")
+if not HOSTED:
+    app.mount(
+        "/", StaticFiles(directory=brain.ROOT / "out", html=True, check_dir=False), name="client"
+    )

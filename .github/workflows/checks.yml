@@ -22,6 +22,16 @@ jobs:
   verify:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: ci-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       NEXT_TELEMETRY_DISABLED: '1'
       LANGSMITH_TRACING: 'false'
@@ -57,12 +67,17 @@ jobs:
       - name: Check formatting and types
         run: |
           .venv/bin/python -m pip check
-          .venv/bin/ruff check backend scripts tests start.py
-          .venv/bin/ruff format --check backend scripts tests start.py
+          .venv/bin/ruff check api backend scripts tests start.py
+          .venv/bin/ruff format --check api backend scripts tests start.py
           npx --no-install prettier --check app/*.ts app/*.tsx app/style.css
           npm run typecheck
       - name: Test API, retrieval, evidence checks and agent limits
         run: .venv/bin/python -m pytest -q
+      - name: Test hosted workspace isolation, job claiming and interrupted runs
+        env:
+          ROS_HOSTED: '1'
+          DATABASE_URL: postgresql://postgres:ci-only@localhost:5432/postgres
+        run: .venv/bin/python -m pytest tests/test_hosted.py -q
       - name: Test the complete local agent with Qwen
         if: github.event_name == 'push' || inputs.inference
         run: .venv/bin/python -m scripts.check_ai

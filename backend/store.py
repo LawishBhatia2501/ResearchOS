@@ -1,4 +1,4 @@
-"""Single-machine durable queue and account-owned research records."""
+"""Durable queue and account-owned research records."""
 
 import json
 import os
@@ -9,6 +9,14 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from .brain import ROOT
+
+HOSTED = os.getenv("ROS_HOSTED") == "1"
+if HOSTED:
+    from psycopg.errors import UniqueViolation as Duplicate
+
+    from .postgres import transaction
+else:
+    Duplicate = sqlite3.IntegrityError
 
 DB = Path(os.getenv("ROS_DB", ROOT / "data" / "research.sqlite3"))
 
@@ -27,6 +35,10 @@ def dump(x):
 
 @contextmanager
 def db(write=False):
+    if HOSTED:
+        with transaction() as c:
+            yield c
+        return
     c = sqlite3.connect(DB, timeout=12)
     c.row_factory = sqlite3.Row
     c.execute("PRAGMA foreign_keys=ON")
@@ -61,7 +73,7 @@ def new_user(c):
     owner = uid()
     space = uid()
     c.execute("INSERT INTO users(id) VALUES(?)", (owner,))
-    c.execute("INSERT INTO spaces VALUES(?,?,?)", (space, owner, "Personal"))
+    c.execute("INSERT INTO spaces(id,owner,name) VALUES(?,?,?)", (space, owner, "Personal"))
     path = ROOT / "backend/examples.json"
     for i, item in enumerate(json.loads(path.read_text(encoding="utf-8")) if path.exists() else []):
         c.execute(
@@ -90,6 +102,16 @@ def run_info(row):
 
 
 def cleanup(c):
+    if HOSTED:
+        # Reap only guests whose last session expired. Avoid scanning all guests on each poll.
+        c.execute("DELETE FROM rate_limits WHERE expires<=?", (now(),))
+        expired = c.execute("DELETE FROM sessions WHERE expires<=? RETURNING owner", (now(),))
+        for row in expired:
+            c.execute(
+                "DELETE FROM users WHERE id=? AND name IS NULL AND NOT EXISTS (SELECT 1 FROM sessions WHERE users.id=owner)",
+                (row["owner"],),
+            )
+        return
     c.execute("DELETE FROM sessions WHERE expires<=?", (now(),))
     c.execute(
         "DELETE FROM users WHERE name IS NULL AND NOT EXISTS (SELECT 1 FROM sessions WHERE users.id=owner)"

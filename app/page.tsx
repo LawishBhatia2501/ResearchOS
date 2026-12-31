@@ -57,7 +57,7 @@ const modes = [
   {
     label: "Documents",
     icon: Files,
-    info: "Ask your own files, entirely on this device",
+    info: "Search only the files you attach",
   },
   {
     label: "Compare",
@@ -85,6 +85,7 @@ const empty: Home = {
   spaces: [],
   docs: [],
   ready: false,
+  hosted: false,
 };
 const art = (r: Run) =>
   r.question.includes("forests") ? 0 : r.question.includes("planet") ? 1 : 2;
@@ -142,6 +143,8 @@ export default function Page() {
     shared = route.startsWith("share/");
   const active = home.spaces.find((s) => s.id === space) || home.spaces[0];
   const personal = home.spaces[0]?.id;
+  const inFlight = useRef(new Set<string>());
+  const maxMB = home.hosted ? 4 : 12;
   const chosen = modes.find((m) => m.label === mode)!;
   const docs = home.docs.filter((d) => d.space === active?.id);
   const recent = home.runs.filter((r) => !r.example && r.space === active?.id);
@@ -287,6 +290,18 @@ export default function Page() {
         if (stale) return;
         if (!shared) {
           setHome(h);
+          // The hosted worker lives for one request. A reload can pick up queued jobs.
+          if (h.hosted) {
+            for (const r of h.runs) {
+              if (r.status !== "queued" || inFlight.current.has(r.id)) continue;
+              inFlight.current.add(r.id);
+              void api("runs/" + r.id + "/process", {})
+                .catch((e) => {
+                  if (!stale) fail((e as Error).message);
+                })
+                .finally(() => inFlight.current.delete(r.id));
+            }
+          }
           setSpace(
             (old) =>
               current?.space ||
@@ -294,7 +309,7 @@ export default function Page() {
           );
         }
         if (h.runs.some((r) => working(r)) || working(current))
-          timer = setTimeout(poll, 1600);
+          timer = setTimeout(poll, h.hosted ? 2400 : 1600);
       } catch (e) {
         if (!stale) fail((e as Error).message);
       }
@@ -363,6 +378,8 @@ export default function Page() {
     load(true);
     try {
       for (const f of files) {
+        if (f.size > maxMB * 1_000_000)
+          throw new Error("Choose a file up to " + maxMB + " MB.");
         const data = new FormData();
         data.append("space", active.id);
         data.append("file", f);
@@ -589,7 +606,13 @@ export default function Page() {
             <span className="trim">
               {home.name || "Guest"}
               <small>
-                {home.name ? "Local account" : "Local guest session"}
+                {home.name
+                  ? home.hosted
+                    ? "Cloud account"
+                    : "Local account"
+                  : home.hosted
+                    ? "Guest session"
+                    : "Local guest session"}
               </small>
             </span>
             <ChevronRight />
@@ -789,7 +812,7 @@ export default function Page() {
                     <button
                       className="go"
                       aria-label="Start research"
-                      disabled={busy || loading || !ready}
+                      disabled={busy || loading || !ready || !active}
                       onClick={submit}
                     >
                       {busy || loading ? (
@@ -840,8 +863,11 @@ export default function Page() {
               <div className="foot">
                 <span className={home.ready ? "dot" : "dot off"} />
                 {home.ready
-                  ? "Local AI · Qwen 2.5, MiniLM & DeBERTa"
-                  : "Connecting to local AI…"}
+                  ? (home.hosted ? "Hosted" : "Local") +
+                    " AI · Qwen 2.5, MiniLM & DeBERTa"
+                  : active
+                    ? "AI models unavailable"
+                    : "Connecting to ResearchOS…"}
               </div>
             </div>
           </main>
@@ -892,7 +918,9 @@ export default function Page() {
               <>
                 <p>
                   Private files in {active?.name}. Upload PDF, DOCX, HTML,
-                  Markdown or text files up to 12 MB each.
+                  Markdown or text files up to {maxMB} MB each.{" "}
+                  {home.hosted &&
+                    "Extracted text and search vectors are stored in the cloud. Avoid sensitive files."}
                 </p>
                 {docs.map((d) => (
                   <div className="runRow" key={d.id}>
@@ -1105,8 +1133,11 @@ export default function Page() {
               <>
                 <h2>Attach documents</h2>
                 <p>
-                  Choose up to six files in {active?.name}. Attached files and
-                  questions stay local. Web search is disabled for these runs.
+                  Choose up to six files in {active?.name}. Web search is
+                  disabled for these runs.{" "}
+                  {home.hosted
+                    ? "ResearchOS stores extracted text and search vectors in the cloud. Avoid sensitive files."
+                    : "Files and questions stay on this device."}
                 </p>
                 <button
                   className="upload"
@@ -1115,7 +1146,7 @@ export default function Page() {
                 >
                   {loading ? <LoaderCircle className="spin" /> : <Upload />}
                   {loading ? "Indexing file…" : "Upload files"}
-                  <small>PDF, DOCX, HTML, TXT or MD · 12 MB each</small>
+                  <small>PDF, DOCX, HTML, TXT or MD · {maxMB} MB each</small>
                 </button>
                 {docs.map((d) => (
                   <button
@@ -1167,8 +1198,8 @@ export default function Page() {
                 <h2>{modal}</h2>
                 <p>
                   {modal === "Sign in"
-                    ? "Open your local account. Create an account instead to keep this guest session’s research."
-                    : "Keep your guest research on this computer. Save your password securely. There is no email reset."}
+                    ? "Sign in to open your saved library. To keep your guest research, create a new account."
+                    : "Keep your current library. Save your password securely. There is no email reset."}
                 </p>
                 <label>
                   Username
@@ -1226,12 +1257,15 @@ export default function Page() {
                   mode
                 </button>
                 <p>
-                  <b>Local inference</b>
+                  <b>{home.hosted ? "Cloud workspace" : "Local inference"}</b>
                   <br />
                   Qwen 2.5 1.5B · MiniLM L6
                   <br />
-                  Web queries go to public search providers. File research stays
-                  on this machine. Quick searches run immediately.
+                  Web queries go to public search providers. Quick searches run
+                  immediately.{" "}
+                  {home.hosted
+                    ? "Reports and indexed files are stored in the cloud. File research runs on this server without sending your files to search providers."
+                    : "File research stays on this machine."}
                 </p>
                 {home.name ? (
                   <button className="soft" onClick={() => account("logout")}>

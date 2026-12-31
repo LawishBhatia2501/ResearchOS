@@ -16,6 +16,7 @@ from .measurements import normalize_measurements, quantities
 
 ROOT = Path(__file__).resolve().parents[1]
 MODELS = Path(os.getenv("ROS_MODELS", ROOT / ".models"))
+HOSTED = os.getenv("ROS_HOSTED") == "1"
 FILE_THRESHOLD = 0.14
 generation = threading.Lock()
 embedding = threading.Lock()
@@ -149,9 +150,9 @@ def model():
     return Llama(
         model_path=str(MODELS / "model.gguf"),
         n_ctx=4096,
-        n_threads=min(2, os.cpu_count() or 2),
-        n_batch=384,
-        n_threads_batch=min(2, os.cpu_count() or 2),
+        n_threads=1 if HOSTED else min(2, os.cpu_count() or 2),
+        n_batch=96 if HOSTED else 384,
+        n_threads_batch=1 if HOSTED else min(2, os.cpu_count() or 2),
         chat_format="chatml",
         verbose=False,
         seed=42,
@@ -369,11 +370,16 @@ def verify(lines, refs):
     lines = [(s, ids) for s, ids in lines if ids]
     if not lines:
         return []
+    if HOSTED:
+        # Free the generator before loading the separate NLI model in a 2 GB function.
+        release_model()
     inputs = [(" ".join(refs[n - 1]["text"] for n in ids), s) for s, ids in lines]
     # Normalize measurement spellings only for the model. Preserve the original excerpts.
     logits = pairs(
         "nli", [(normalize_measurements(p), normalize_measurements(c)) for p, c in inputs]
     )
+    if HOSTED:
+        pair_model.cache_clear()
     checked = []
     for i, (s, ids) in enumerate(lines):
         # Parse each source separately so a number at the end of one excerpt

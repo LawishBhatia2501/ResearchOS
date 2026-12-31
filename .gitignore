@@ -27,3 +27,5 @@ next-env.d.ts
 *.key
 .DS_Store
 Thumbs.db
+.vercel
+backend/weights/

@@ -102,8 +102,8 @@ export function Progress({
               <i style={{ width: run.progress + "%" }} />
             </div>
             <p>
-              Local AI can take a few minutes. Keep the server running. You can
-              switch to another page while it works.
+              Research can take a few minutes. You can switch to another page
+              while it works.
             </p>
             {run.events?.slice(0, -1).map((s, i) => (
               <div className="event" key={i}>
@@ -408,8 +408,8 @@ export function Report({
               ))}
               {!r.example && (
                 <div className="notice">
-                  Generated locally with Qwen. DeBERTa checks whether each
-                  excerpt supports its claim. Verify claims against the original
+                  Generated with Qwen. DeBERTa checks whether each excerpt
+                  supports its claim. Verify claims against the original
                   sources.
                 </div>
               )}
@@ -495,7 +495,8 @@ export function Report({
             <>
               <h2>Ask your sources</h2>
               <p>
-                Follow-ups use this report’s research material and stay local.
+                Follow-ups use this report’s research material and stay out of
+                shared links.
               </p>
               {r.chat?.map((a, i) => (
                 <div className="chat" key={i}>

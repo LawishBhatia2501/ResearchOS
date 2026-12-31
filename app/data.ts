@@ -43,6 +43,7 @@ export type Home = {
   docs: Doc[];
   name: string | null;
   ready: boolean;
+  hosted: boolean;
 };
 export const working = (r?: Run) =>
   r?.status === "running" || r?.status === "queued";
@@ -73,7 +74,7 @@ export async function api<T = any>(
       typeof result?.detail === "string"
         ? result.detail
         : res.status === 413
-          ? "File exceeds 12 MB."
+          ? "The file is too large for this server."
           : "Could not complete the request. Please try again.",
     );
   return result;
